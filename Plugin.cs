@@ -1,19 +1,24 @@
 ﻿using BepInEx;
-using MoreTagColours.Patches;
+using BepInEx.Unity.IL2CPP;
 using MoreTagColours.Config;
+using MoreTagColours.Patches;
 
 namespace MoreTagColours
 {
     [BepInPlugin("com.acidphantasm.moretagcolours", "acidphantasm-moretagcolours", "1.5.0")]
-    public class Plugin : BaseUnityPlugin
+    [BepInDependency("com.sptushonka.core")]
+    public class Plugin : BasePlugin
     {
-        private void Awake()
+        public override void Load()
         {
             MoreTagColoursConfig.InitConfig(Config);
+            TagColorPalette.Apply();
 
             new GetColorPatch().Enable();
             new TagColorsPanelPatch().Enable();
             new ResizeWindowPatch().Enable();
+            new SetTagPatch().Enable();
+            new SaveTagPatch().Enable();
         }
     }
 }

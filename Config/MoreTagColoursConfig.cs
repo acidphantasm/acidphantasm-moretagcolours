@@ -1,5 +1,5 @@
-﻿using MoreTagColours.Patches;
-using BepInEx.Configuration;
+﻿using BepInEx.Configuration;
+using MoreTagColours.Patches;
 using System;
 using UnityEngine;
 
@@ -89,6 +89,7 @@ namespace MoreTagColours.Config
             GetColorPatch.Color0[15] = Colour16.Value;
             GetColorPatch.Color0[16] = Colour17.Value;
             GetColorPatch.Color0[17] = Colour18.Value;
+            TagColorPalette.Apply();
         }
     }
 }

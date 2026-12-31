@@ -1,16 +1,40 @@
-﻿using SPT.Reflection.Patching;
-using HarmonyLib;
-using System.Reflection;
+﻿using Diz.LanguageExtensions;
+using EFT.InventoryLogic;
 using EFT.UI;
-using UnityEngine;
-using Comfort.Common;
+using HarmonyLib;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using MoreTagColours.Config;
+using SPTushonka.Reflection.Patching;
+using System;
+using System.Reflection;
+using UnityEngine;
 
 namespace MoreTagColours.Patches
 {
+    internal static class TagColorPalette
+    {
+        public static void Apply()
+        {
+            Color[] colors = GetColorPatch.Color0;
+            Il2CppStructArray<Color> current = TagComponent.TagColors;
+            if (current == null || current.Length != colors.Length)
+            {
+                TagComponent.TagColors = colors;
+                return;
+            }
+
+            colors.AsSpan().CopyTo(current.AsSpan());
+            GC.KeepAlive(current);
+        }
+
+        public static bool Contains(int colorIndex)
+        {
+            return colorIndex >= 0 && colorIndex < GetColorPatch.Color0.Length;
+        }
+    }
+
     internal class GetColorPatch : ModulePatch
     {
-
         public static readonly Color[] Color0 =
         [
             MoreTagColoursConfig.Colour01.Value,
@@ -46,13 +70,13 @@ namespace MoreTagColours.Patches
 
         protected override MethodBase GetTargetMethod()
         {
-            return AccessTools.Method(typeof(EditTagWindow), nameof(EditTagWindow.GetColor));
+            return AccessTools.DeclaredMethod(typeof(EditTagWindow), nameof(EditTagWindow.GetColor), [typeof(int)]);
         }
 
         [PatchPrefix]
         public static bool Prefix(ref Color __result, int colorIndex)
         {
-            if (colorIndex >= Color0.Length)
+            if (!TagColorPalette.Contains(colorIndex))
             {
                 colorIndex = 0;
             }
@@ -60,17 +84,76 @@ namespace MoreTagColours.Patches
             return false;
         }
     }
+
     internal class ResizeWindowPatch : ModulePatch
     {
         protected override MethodBase GetTargetMethod()
         {
-            return AccessTools.Method(typeof(EditTagWindow), nameof(EditTagWindow.Show));
+            return AccessTools.DeclaredMethod(typeof(EditTagWindow), nameof(EditTagWindow.Show), [typeof(TagComponent)]);
         }
 
         [PatchPostfix]
         public static void Postfix(EditTagWindow __instance)
         {
+            TagColorPalette.Apply();
             __instance.GetComponent<RectTransform>().sizeDelta = new Vector2(450, 260);
+        }
+    }
+
+    internal class SetTagPatch : ModulePatch
+    {
+        protected override MethodBase GetTargetMethod()
+        {
+            return AccessTools.DeclaredMethod(typeof(TagComponent), nameof(TagComponent.Set), [typeof(string), typeof(int), typeof(bool)]);
+        }
+
+        [PatchPrefix]
+        public static bool Prefix(TagComponent __instance, string name, int color, bool simulate, ref OperationResult<SetTagResult> __result)
+        {
+            TagColorPalette.Apply();
+            if (!TagColorPalette.Contains(color))
+            {
+                return true;
+            }
+
+            string oldName = __instance.Name;
+            int oldColor = __instance.Color;
+            if (!simulate)
+            {
+                __instance.Name = name;
+                __instance.Color = color;
+            }
+
+            __result = new SetTagResult(__instance, name, color, oldName, oldColor);
+            return false;
+        }
+    }
+
+    internal class SaveTagPatch : ModulePatch
+    {
+        protected override MethodBase GetTargetMethod()
+        {
+            return AccessTools.DeclaredMethod(typeof(ItemUiContext.__c__DisplayClass34_0), nameof(ItemUiContext.__c__DisplayClass34_0.Method_Internal_Void_String_Int32_PDM_0));
+        }
+
+        [PatchPrefix]
+        public static bool Prefix(ItemUiContext.__c__DisplayClass34_0 __instance, string tagName, int tagColor)
+        {
+            TagColorPalette.Apply();
+            if (!TagColorPalette.Contains(tagColor))
+            {
+                return true;
+            }
+
+            TagComponent tag = __instance.tagComponent;
+            ItemUiContext context = __instance.__4__this;
+            if (tag == null || context == null || context._itemController == null)
+            {
+                return true;
+            }
+
+            context._itemController.TryRunNetworkTransaction(tag.Set(tagName, tagColor, true), null);
+            return false;
         }
     }
 }
